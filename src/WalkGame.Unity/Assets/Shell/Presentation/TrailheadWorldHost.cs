@@ -29,6 +29,8 @@ namespace WalkGame.Shell.Presentation
         public RiverIntakeSceneView? Intake => _place as RiverIntakeSceneView;
         /// <summary>D-222: the Canopy Grove view, or null while another place is shown.</summary>
         public CanopyGroveSceneView? Canopy => _place as CanopyGroveSceneView;
+        /// <summary>D-226: the Millbrook Settlement view, or null while another place is shown.</summary>
+        public SettlementSceneView? Settlement => _place as SettlementSceneView;
         public string LocationId => _place.LocationId;
         private GameSession _session = null!; private IPresentationMemory _memory = null!; private IOsMotionPreference _os = null!;
         private float _textScale; private PanelSettings? _panelOverride; private RenderTexture? _target;
@@ -67,10 +69,12 @@ namespace WalkGame.Shell.Presentation
         private void BuildPlace(string? locationId)
         {
             string name = locationId == RiverIntakeArt.LocationId ? "intake-view"
-                : locationId == CanopyGroveArt.LocationId ? "canopy-view" : "trailhead-view";
+                : locationId == CanopyGroveArt.LocationId ? "canopy-view"
+                : locationId == SettlementArt.LocationId ? "settlement-view" : "trailhead-view";
             _viewGo = new GameObject(name); _viewGo.transform.SetParent(transform, false);
             if (locationId == RiverIntakeArt.LocationId) _place = _viewGo.AddComponent<RiverIntakeSceneView>();
             else if (locationId == CanopyGroveArt.LocationId) _place = _viewGo.AddComponent<CanopyGroveSceneView>();
+            else if (locationId == SettlementArt.LocationId) _place = _viewGo.AddComponent<SettlementSceneView>();
             else _place = _viewGo.AddComponent<TrailheadSceneView>();
             _place.Build();
             _place.ReducedMotion = MotionPreference.Effective(_session.GetSettings().ReducedMotion, _os);
@@ -93,6 +97,7 @@ namespace WalkGame.Shell.Presentation
         /// <summary>The optional find for the painted place on screen (plate / millstone / orchids).</summary>
         private string? ActiveDiscoveryId =>
             Canopy != null ? CanopyGroveArt.DiscoveryId
+            : Settlement != null ? SettlementArt.DiscoveryId
             : Intake != null ? RiverIntakeArt.DiscoveryId
             : TrailheadArt.DiscoveryId;
 
@@ -108,11 +113,13 @@ namespace WalkGame.Shell.Presentation
             var r = FindRow();
             bool unlocked = r != null && r.Unlocked, reviewed = r != null && r.Reviewed;
             if (Canopy != null) Canopy.SetDiscovery(unlocked, reviewed);
+            else if (Settlement != null) Settlement.SetDiscovery(unlocked, reviewed);
             else if (Intake != null) Intake.SetDiscovery(unlocked, reviewed);
             else if (_place is TrailheadSceneView th) th.SetDiscovery(unlocked, reviewed);
             if (_plateButton != null)
             {
                 bool show = Canopy != null ? Canopy.OrchidsTappable
+                    : Settlement != null ? Settlement.LedgerTappable
                     : Intake != null ? Intake.PlateTappable
                     : (_place is TrailheadSceneView v && v.MillstoneTappable);
                 _plateButton.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
@@ -126,6 +133,7 @@ namespace WalkGame.Shell.Presentation
         {
             if (_cards == null) return false;
             bool offered = Canopy != null ? Canopy.OrchidsTappable
+                : Settlement != null ? Settlement.LedgerTappable
                 : Intake != null ? Intake.PlateTappable
                 : (_place is TrailheadSceneView v && v.MillstoneTappable);
             if (!offered) return false;
@@ -166,8 +174,13 @@ namespace WalkGame.Shell.Presentation
             home.style.position = Position.Absolute; home.style.top = 12; home.style.right = 12; home.style.minHeight = 48;
             Style(home, Canvas, Charcoal, 18 * Mathf.Max(1f, _place.TextScale));
             root.Add(home);
-            // D-216/D-222: travel among painted places that are open to the player.
-            float travelTop = 72f;
+            // D-216/D-222/D-226: travel among painted places that are open to the player. D-226: one wrapping chip row in
+            // the sky band left of Home (Refero: map apps keep a single corner control and compact place chips), so four
+            // places never stack a column of wide buttons over the scene.
+            var row = new VisualElement { name = "world-travel-row", pickingMode = PickingMode.Ignore };
+            row.style.position = Position.Absolute; row.style.top = 12; row.style.left = 12; row.style.right = 96 * Mathf.Max(1f, _place.TextScale);
+            row.style.flexDirection = FlexDirection.Row; row.style.flexWrap = Wrap.Wrap; row.style.alignItems = Align.FlexStart;
+            root.Add(row);
             bool firstTravel = true;
             foreach (var (id, key) in TravelTargets())
             {
@@ -176,18 +189,15 @@ namespace WalkGame.Shell.Presentation
                 var go = new Button(() => GoTo(dest))
                     { text = PlayerStrings.T(key), name = firstTravel ? "world-travel" : ("world-travel-" + id.Replace('.', '-')) };
                 firstTravel = false;
-                go.style.position = Position.Absolute; go.style.top = travelTop; go.style.right = 12; go.style.maxWidth = 300;
-                Style(go, Canvas, Charcoal, 18 * Mathf.Max(1f, _place.TextScale)); go.style.whiteSpace = WhiteSpace.Normal;
-                root.Add(go);
-                travelTop += 60f;
+                Chip(go, 15 * Mathf.Max(1f, _place.TextScale));
+                row.Add(go);
             }
             _plateButton = null;
             {   // screen-reader / keyboard route to the same optional find (the glow ring is the sighted route)
-                string key = Canopy != null ? "world.orchids" : Intake != null ? "world.plate" : "world.millstone";
+                string key = Canopy != null ? "world.orchids" : Settlement != null ? "world.ledger" : Intake != null ? "world.plate" : "world.millstone";
                 _plateButton = new Button(() => OpenFind()) { text = PlayerStrings.T(key), name = "world-find" };
-                _plateButton.style.position = Position.Absolute; _plateButton.style.top = travelTop; _plateButton.style.right = 12; _plateButton.style.maxWidth = 300;
-                Style(_plateButton, Canvas, Charcoal, 16 * Mathf.Max(1f, _place.TextScale)); _plateButton.style.whiteSpace = WhiteSpace.Normal;
-                root.Add(_plateButton);
+                Chip(_plateButton, 15 * Mathf.Max(1f, _place.TextScale));
+                row.Add(_plateButton);
             }
             _place.BindDialogue(dialogue, a => { if (a.Kind == DialogueActionKind.HelpRestore) _place.React(); Controller.ChooseDialogueAction(a); }, () => Controller.SkipDialogue());
         }
@@ -200,6 +210,7 @@ namespace WalkGame.Shell.Presentation
         }
         private bool IntakeOpen() => PlaceOpen(RiverIntakeArt.LocationId);
         private bool CanopyOpen() => PlaceOpen(CanopyGroveArt.LocationId);
+        private bool SettlementOpen() => PlaceOpen(SettlementArt.LocationId);
 
         private System.Collections.Generic.List<(string id, string key)> TravelTargets()
         {
@@ -208,6 +219,7 @@ namespace WalkGame.Shell.Presentation
             if (here != TrailheadArt.LocationId) list.Add((TrailheadArt.LocationId, "world.goTrailhead"));
             if (here != RiverIntakeArt.LocationId && IntakeOpen()) list.Add((RiverIntakeArt.LocationId, "world.goIntake"));
             if (here != CanopyGroveArt.LocationId && CanopyOpen()) list.Add((CanopyGroveArt.LocationId, "world.goCanopy"));
+            if (here != SettlementArt.LocationId && SettlementOpen()) list.Add((SettlementArt.LocationId, "world.goSettlement"));
             return list;
         }
 
@@ -248,9 +260,32 @@ namespace WalkGame.Shell.Presentation
             return target;
         }
 
+        /// <summary>D-226: a tap on Millbrook Settlement (Tavi talks, the ledger opens the find, buildings open their card or the place).</summary>
+        public SettlementTarget TapSettlementAt(Vector2 screen01, float aspect)
+        {
+            if (Settlement == null) return SettlementTarget.None;
+            var art = TrailheadArt.ScreenToArt(screen01.x, screen01.y, aspect);
+            var target = SettlementArt.HitTest(art.x, art.y, Settlement.TaviVisible, Settlement.VillagerVisible, Settlement.LedgerTappable);
+            switch (target)
+            {
+                case SettlementTarget.Tavi: Controller.TapCharacter(SettlementArt.TaviId); break;
+                case SettlementTarget.Ledger: OpenFind(); break;
+                case SettlementTarget.Workshop:
+                    if (Controller.TapProp(SettlementArt.WorkshopId) != TapOutcome.Opened) Controller.TapLandmark(SettlementArt.LocationId);
+                    break;
+                case SettlementTarget.Market:
+                    if (Controller.TapProp(SettlementArt.MarketHallId) != TapOutcome.Opened) Controller.TapLandmark(SettlementArt.LocationId);
+                    break;
+                case SettlementTarget.Villager: Settlement.React(); Controller.TapLandmark(SettlementArt.LocationId); break;
+                case SettlementTarget.Square: Controller.TapLandmark(SettlementArt.LocationId); break;
+            }
+            return target;
+        }
+
         public TrailheadTarget TapAt(Vector2 screen01, float aspect)
         {
             if (Canopy != null) { TapCanopyAt(screen01, aspect); return TrailheadTarget.None; }
+            if (Settlement != null) { TapSettlementAt(screen01, aspect); return TrailheadTarget.None; }
             if (Intake != null) { TapIntakeAt(screen01, aspect); return TrailheadTarget.None; }
             var art = TrailheadArt.ScreenToArt(screen01.x, screen01.y, aspect);
             var target = TrailheadArt.HitTest(art.x, art.y, View.MiraVisible, View.MillstoneTappable);
@@ -328,6 +363,14 @@ namespace WalkGame.Shell.Presentation
             c.style.backgroundColor = Canvas; c.style.paddingLeft = 14; c.style.paddingRight = 14; c.style.paddingTop = 12; c.style.paddingBottom = 12;
             Border(c, Ink, 3, 18);
             return c;
+        }
+
+        private static void Chip(Button b, float size)
+        {
+            Style(b, Canvas, Charcoal, size);
+            b.style.whiteSpace = WhiteSpace.Normal; b.style.maxWidth = 280; b.style.marginTop = 0; b.style.marginBottom = 6; b.style.marginRight = 6; b.style.marginLeft = 0;
+            b.style.paddingLeft = 12; b.style.paddingRight = 12; b.style.borderTopLeftRadius = 24; b.style.borderTopRightRadius = 24;
+            b.style.borderBottomLeftRadius = 24; b.style.borderBottomRightRadius = 24;
         }
 
         private static void Fill(VisualElement e) { e.style.position = Position.Absolute; e.style.left = 0; e.style.right = 0; e.style.top = 0; e.style.bottom = 0; }

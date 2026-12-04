@@ -596,6 +596,126 @@ namespace WalkGame.Shell.PlayModeTests
             }
         }
 
+        /// <summary>D-226: Millbrook Settlement through its SettlementProgression arc in real play (abandoned → workshop →
+        /// water lines → market hall → lights), Tavi, the returning villager and the workshop-ledger find.</summary>
+        [UnityTest] public IEnumerator Capture_millbrook_settlement_arc_with_tavi_villager_and_ledger()
+        {
+            string outDir = Environment.GetEnvironmentVariable("WG_TRAILHEAD_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(outDir)) { Assert.Ignore("WG_TRAILHEAD_CAPTURE_DIR not set"); yield break; }
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) { Assert.Ignore("no graphics device"); yield break; }
+            Directory.CreateDirectory(outDir);
+            var dir = Path.Combine(UnityEngine.Application.temporaryCachePath, "wg-ms-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var worldRt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var uiRt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var go = new GameObject("settlement-world");
+            try
+            {
+                var clock = new ManualClock(new DateTimeOffset(2026, 3, 2, 9, 0, 0, TimeSpan.Zero));
+                var s = ShellBootstrap.CreateSession(dir, new ShellConnectionPort(true), clock);
+                Assert.AreEqual(StartStatus.NewGameCreated, s.StartNewGame(42UL, overwriteExisting: false).Status);
+                int walk = 0;
+                void Walk(long steps, double hours)
+                {
+                    clock.Advance(TimeSpan.FromHours(hours));
+                    s.IngestActivityBatch(new[] { new NormalizedActivityRecord("capture", "m" + (++walk), ActivityCategory.Walking, ActivityUnits.Steps, steps, clock.UtcNow.AddMinutes(-30), clock.UtcNow) });
+                    if (s.GetPendingReturnSummary() != null) s.AcknowledgeReturnSummary();
+                }
+                ProjectStatus St(string id) => s.GetProjects().Projects.Single(p => p.ProjectId == id).Status;
+                void Finish(string id)
+                {
+                    if (St(id) == ProjectStatus.Available) Assert.IsTrue(s.EnqueueProject(id).IsSuccess, id);
+                    for (int i = 0; i < 200 && St(id) != ProjectStatus.Completed; i++) Walk(4000, 4);
+                    Assert.AreEqual(ProjectStatus.Completed, St(id), id);
+                }
+                Finish("proj.clear-trailhead"); Finish("proj.river-intake");
+
+                var panel = ScriptableObject.CreateInstance<PanelSettings>();
+                panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("ShellTheme");
+                panel.targetTexture = uiRt; panel.scaleMode = PanelScaleMode.ConstantPixelSize; panel.scale = 1f;
+                panel.clearColor = true; panel.colorClearValue = new Color(0, 0, 0, 0);
+                var host = go.AddComponent<TrailheadWorldHost>();
+                host.Open(s, new InMemoryPresentationMemory(), NullOsMotionPreference.Instance, 1f, () => { }, panel, worldRt, SettlementArt.LocationId);
+                host.Place.ReducedMotion = true;
+                Assert.IsNotNull(host.Settlement);
+                var caption = new Label { name = "capture-caption" }; caption.style.position = Position.Absolute; caption.style.bottom = 8; caption.style.left = 8; caption.style.right = 8;
+                caption.style.backgroundColor = new Color(0.24f, 0.25f, 0.22f, 0.8f); caption.style.color = Color.white; caption.style.fontSize = 14; caption.style.whiteSpace = WhiteSpace.Normal;
+                caption.pickingMode = PickingMode.Ignore;
+                var cam = go.GetComponentInChildren<Camera>();
+                var shots = new List<string>();
+                IEnumerator Shot(string name, string note)
+                {
+                    if (caption.parent != host.Overlay) host.Overlay!.Add(caption);
+                    var f = host.Settlement!.Frame!;
+                    caption.text = "Unity editor capture (software GL, not a device) · Phase D Millbrook Settlement · " + f.Stage.ToString().ToLowerInvariant()
+                        + " · settlement arc " + f.Arc + "/4 · " + note;
+                    host.Place.Settle();
+                    for (int i = 0; i < 6; i++) yield return null;
+                    cam.Render();
+                    Dump(worldRt, Path.Combine(outDir, name + ".world")); Dump(uiRt, Path.Combine(outDir, name + ".ui"));
+                    shots.Add(name);
+                    Debug.Log("WG_TRAILHEAD_CAPTURE " + name + " " + caption.text);
+                }
+                float aspect = (float)W / H;
+                Assert.AreEqual(0, host.Settlement!.Frame!.Arc);
+                Assert.IsFalse(host.Settlement.TaviVisible, "Tavi is still at the intake before the workshop");
+                yield return Shot("settlement-a0-abandoned", "canonical: river intake done; workshop not started");
+
+                Finish(SettlementArt.WorkshopId);
+                host.Controller.Resume();
+                Assert.AreEqual(1, host.Settlement.Frame!.Arc, "workshop ⇒ arc 1");
+                Assert.IsTrue(host.Settlement.TaviVisible, "content moves Tavi here after the workshop");
+                Assert.IsTrue(host.Settlement.LedgerTappable, "workshop unlocks the ledger find");
+                yield return Shot("settlement-a1-workshop-tavi-ledger", "canonical: workshop rebuilt; Tavi here; ledger glowing");
+                Assert.AreEqual(SettlementTarget.Ledger, host.TapSettlementAt(new Vector2(SettlementArt.LedgerX, SettlementArt.LedgerY), aspect));
+                Assert.AreEqual("find:" + SettlementArt.DiscoveryId, host.ShownCard);
+                yield return Shot("settlement-ledger-find-card", "tap ledger → the find (in-engine text)");
+                host.Place.TextScale = 2f; host.OpenFind();
+                yield return Shot("settlement-ledger-find-card-text2x", "ledger find at 2x text");
+                host.Place.TextScale = 1f; host.CloseFind();
+                Assert.AreEqual(SettlementTarget.Tavi, host.TapSettlementAt(new Vector2(SettlementArt.TaviX, 0.84f), aspect));
+                Assert.IsNotNull(host.Place.Dialogue);
+                yield return Shot("settlement-dialogue-tavi", "tap Tavi (skippable)");
+                host.Place.TextScale = 2f; host.Settlement.RedrawDialogue();
+                yield return Shot("settlement-dialogue-tavi-text2x", "same dialogue at 2x text");
+                host.Place.TextScale = 1f; host.Controller.SkipDialogue(); host.Controller.CloseLocation();
+
+                // The rest of the arc in real play: water lines, market hall, power (other open goals fill gaps).
+                string[] prefer = { "proj.clear-reservoir", "proj.lay-water-lines", SettlementArt.MarketHallId, SettlementArt.PowerId };
+                var arcsShot = new HashSet<int> { 0, 1 };
+                for (int day = 0; day < 600 && !arcsShot.Contains(4); day++)
+                {
+                    if (!s.GetProjects().Projects.Any(p => p.Status == ProjectStatus.Queued || p.Status == ProjectStatus.Active))
+                    {
+                        var avail = s.GetProjects().Projects.Where(p => p.Status == ProjectStatus.Available).Select(p => p.ProjectId).ToList();
+                        var pick = prefer.FirstOrDefault(avail.Contains) ?? avail.FirstOrDefault();
+                        if (pick != null) s.EnqueueProject(pick);
+                    }
+                    Walk(20000, 24);
+                    host.Controller.Resume();
+                    int arc = host.Settlement!.Frame!.Arc;
+                    if (arcsShot.Add(arc))
+                    {
+                        host.Place.ReducedMotion = true;
+                        string what = arc == 2 ? "water lines reach the square (well flowing)" : arc == 3 ? "market hall raised; a villager is back" : "settlement power: lanterns and windows lit";
+                        yield return Shot("settlement-a" + arc + "-" + (arc == 2 ? "water" : arc == 3 ? "market-villager" : "lit"), "canonical: day " + (day + 1) + " · " + what);
+                    }
+                }
+                Assert.IsTrue(arcsShot.Contains(3), "arc 3 (market hall) in real play");
+                Assert.IsTrue(arcsShot.Contains(4), "arc 4 (power) in real play");
+                Assert.IsTrue(host.Settlement!.VillagerVisible);
+                Assert.IsTrue(host.Settlement.Lanterns.All(l => l.enabled));
+                host.Place.ReducedMotion = true;
+                File.WriteAllText(Path.Combine(outDir, "captures-settlement.txt"), string.Join("\n", shots) + "\nmissing keys: " + string.Join(", ", host.Settlement.MissingKeys) + "\n");
+            }
+            finally
+            {
+                if (go != null) UnityEngine.Object.DestroyImmediate(go);
+                worldRt.Release(); uiRt.Release();
+                try { Directory.Delete(dir, true); } catch (IOException) { }
+            }
+        }
+
         private static void Dump(RenderTexture rt, string path)
         {
             var prev = RenderTexture.active;
