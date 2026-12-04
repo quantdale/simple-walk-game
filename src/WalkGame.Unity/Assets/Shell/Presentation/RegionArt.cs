@@ -29,7 +29,8 @@ namespace WalkGame.Shell.Presentation
         public static bool IsPaintedPlace(string landmarkId) =>
             landmarkId == TrailheadArt.LocationId || landmarkId == RiverIntakeArt.LocationId || landmarkId == CanopyGroveArt.LocationId
             || landmarkId == SettlementArt.LocationId
-            || landmarkId == WetlandArt.LocationId;
+            || landmarkId == WetlandArt.LocationId
+            || landmarkId == ObservatoryArt.LocationId;
 
         /// <summary>Authored map pins: id, pin (x,y), label centre offset from pin (lx,ly) in art space.</summary>
         public static readonly (string id, float x, float y, float lx, float ly)[] Pins =

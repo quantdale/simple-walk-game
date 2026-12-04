@@ -58,6 +58,12 @@ namespace WalkGame.Shell.Tests
             AssertFringe("Assets/Resources/Art/Wetland/wetland_boardwalk_B.png");
         }
 
+        [Test] public void Observatory_rig_and_eli_cutouts_have_no_key_fringe()
+        {
+            foreach (var n in new[] { "survey_rig", "eli_body", "eli_part_body", "eli_part_head", "portrait_eli_neutral", "portrait_eli_curious", "portrait_eli_glad" })
+                AssertFringe("Assets/Resources/Art/Observatory/" + n + ".png");
+        }
+
         /// <summary>D-226: the generator keyed the villager on a DARK green (#007000-ish); a pocket inside the basket
         /// handle escaped both the bright-only key-green sweep (g ≥ 150) and the rim metric. Any-brightness pure-green
         /// pixels on every cut-out (alpha) sprite stay at stray-pixel level (≤ 4).</summary>

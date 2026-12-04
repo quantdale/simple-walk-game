@@ -4245,3 +4245,36 @@ Both fail on the pre-fix assets (1449 / 98 / 163 px). No Domain/Application/save
 - Key sweeps: wetland sprites 0 dark-pocket / 0 bright-key px; worst sprite in `Resources/Art` is 2.
 - `verify-unity-meta` PASS (208); guard suite 51/51.
 - Offline composite (NOT a Unity capture): `docs/evidence/d227-wetland/wetland-arc-OFFLINE-preview.jpg`.
+
+## D-228 — Ridge Observatory painted place: abandoned → dome → rig → restored, Eli, dome star chart find; one-line travel strip (2026-12-04)
+
+**Status:** Accepted (agent). **Verification:** implemented. Compile-checked against the real Unity 6000.3.26f1 reference assemblies. The pure-logic tests ran headlessly outside Unity. **Unity-editor tests and captures have NOT run (KI-032: the Unity licence expired).** Device: UNVERIFIED (KI-002). Stacked on D-227.
+
+**What.** `lm.observatory` becomes the sixth painted Region-1 place (direction A, D-170 AI art with provenance rows D228-0001…0010).
+- `ObservatoryArt` (pure) maps the authored stages plus the in-between project to a four-step arc on three registered ground plates:
+  - 0 Ruined → S0, rusted shut dome, boarded window, weeds on the terrace.
+  - 1 Functional (`proj.refit-observatory-dome`) → S2, copper dome with the telescope out, map table, terrace swept.
+  - 2 `proj.calibrate-survey-rig` completed → S2 plus the brass survey rig (theodolite on a tripod) on the terrace.
+  - 3 Restored (`proj.complete-valley-survey`) → S4, golden evening, lit window, survey pennants, first stars.
+- While the dome is being refitted, the S2 plate fades in at 0.15 + 0.45·k/n.
+- Eli (`npc.eli`) is a new character: keyed full-body cut-out (head/body idle parts via `tools/art/villager_parts.py eli 0.20`) and three portraits (neutral, curious, glad), covering every expression his four authored lines use. Content already puts him here after `proj.open-lookout`.
+- The optional `disc.dome-star-chart` find is authored as drawn **on the inside of the dome** (`loc.observatory.dome`, Region1DiscoveryCopy), so its honey glow and its tap sit on the dome itself from arc 1 (the refit unlocks the find). All hit regions are ≥ 48 px.
+- `ObservatorySceneView` (IPaintedPlaceView); `TrailheadWorldHost` adds "Walk up to the Ridge Observatory" travel, tap dispatch (Eli talks; dome → find; rig/tower → their project card or the place) and the "Look at the star chart inside the dome" find button. `RegionArt.IsPaintedPlace` includes the observatory.
+- Tools: `tools/art/observatory_finish_pass.py`, `tools/art/portrait_bust.py`; `villager_parts.py` gains optional name/neck arguments (defaults unchanged).
+- No Domain/Application/save-schema change.
+
+**Rejected approaches.**
+- A loose parchment star-chart prop was generated (RO-STARCHART-01 drew a book with a readable letter; RO-STARCHART-02 was clean). It was not shipped because the authored copy places the chart on the dome plaster, not on paper.
+- Eli's expression portraits were first face-ellipse blended onto the body plate (as for Rowan, D-224). The curious plate's head is tilted, so ECC left a doubled spectacle rim and the old mouth. Each expression plate is now keyed on its own and cropped to a bust.
+- Eli was first drawn at 0.22 of view height (as Rowan/Tavi in the foreground). Mid-terrace that dwarfed the tower door, so he is 0.18.
+
+**Refero-informed UI.** With six painted places the D-226 wrapping travel row grew to three or four lines (more at 2× text) and reached the dome, where the find glow and tap now sit. The chips now stay on **one line that scrolls sideways** (`world-travel-strip`, chips no-wrap/no-shrink).
+- References: Google Maps destination search with a single horizontal row of saved-place shortcut chips (367f09d0-4866-4480-b9a6-54dd526d3543) and Tripsy's trip panel with a scrollable category row (398c4935-87c3-4dad-8788-1c08113e3fd0).
+- The capture test asserts every chip shares one line and the strip ends above the dome tap region (UNVERIFIED until KI-032 clears).
+
+**Evidence.**
+- Unity C# compile check (Shell, Shell.Editor, EditMode, PlayMode incl. the new `Capture_ridge_observatory_arc_with_eli_rig_and_star_chart`): PASS.
+- 20 pure-logic tests run headlessly outside Unity: 7 Observatory + 7 Wetland + 6 Settlement, 20/20 pass. 41/41 catalog entries + 2 Eli parts resolve to files.
+- Key sweeps: observatory sprites 0 dark-pocket / 0 bright-key px; worst cut-out in `Resources/Art` is 2.
+- `verify-unity-meta` PASS (218); guard suite 51/51; .NET 1,878/1,878.
+- Offline composite (NOT a Unity capture): `docs/evidence/d228-observatory/observatory-arc-OFFLINE-preview.jpg`.
