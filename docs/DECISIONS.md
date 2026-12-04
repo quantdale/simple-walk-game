@@ -4208,3 +4208,40 @@ Both fail on the pre-fix assets (1449 / 98 / 163 px). No Domain/Application/save
 **Hit-region fix found by the headless run.** The ledger tap at (0.80, 0.645) fell through to Square because the workshop region stopped at y 0.64; the workshop region now ends at 0.67.
 
 **Evidence.** `.NET` 1,878/1,878 (Domain 165, Infrastructure 255, Application 1,458; headless-tested). Unity C# compile check: Shell, Shell.Editor, EditMode tests, PlayMode tests all build. 6 of 10 SettlementArtTests run headlessly outside Unity (pure logic), 6/6 pass, plus all 17 catalog entries resolve to files. EditMode/PlayMode/capture: blocked (KI-032, `docs/evidence/d226-settlement/editmode-run.log`). Offline layer composites (NOT Unity captures): `docs/evidence/d226-settlement/settlement-arc-OFFLINE-preview.jpg`. `verify-unity-meta` PASS; guard suite 51/51.
+
+## D-227 — East Wetland painted place: drained → water → sedges → flourishing, Rowan, boardwalk, crane find; find-card kind chip (2026-12-04)
+
+**Status:** Accepted (agent). **Verification:** implemented. Compile-checked against the real Unity 6000.3.26f1 reference assemblies. The pure-logic tests ran headlessly outside Unity. **Unity-editor tests and captures have NOT run (KI-032: the Unity licence expired).** Device: UNVERIFIED (KI-002). Stacked on D-226.
+
+**What.** `lm.wetland` becomes the fifth painted Region-1 place (direction A, D-170 AI art with provenance rows D227-0001…0006).
+- `WetlandArt` (pure) maps the authored landmark stages to four registered ground plates:
+  - Ruined → S0, drained cracked mud and a jammed sluice.
+  - Stabilized (`proj.wetland-drainage`) → S2, muddy water back and the sluice open.
+  - Functional (`proj.replant-native-sedges`) → S3, green sedge banks and bare islets.
+  - Flourishing (`proj.build-nesting-islets`) → S4, clear water and grassy islets.
+  - Restored is not authored for this landmark and reads as S3.
+- While the drainage (3 visible build stages) is being built, the S2 plate seeps in at 0.15 + 0.45·k/n.
+- The boardwalk overlay follows `proj.wetland-boardwalk` completion.
+- Rowan keeps one identity: the Canopy Grove cut-out and portraits are reused. Content already sends `npc.rowan` here after the drainage.
+- The returning cranes (one keyed cut-out pair standing on the left islet) appear at Flourishing. They are the optional `disc.crane-return` find, which unlocks with the islets, so the find and its creature arrive together. It has a glow, a tap opens the find card, and all hit regions are ≥ 48 px.
+- `WetlandSceneView` (IPaintedPlaceView); `TrailheadWorldHost` adds "Walk to the East Wetland" travel, tap dispatch and the "Watch the cranes on the islet" find button. `RegionArt.IsPaintedPlace` includes the wetland.
+- No Domain/Application/save-schema change.
+
+**Rejected approach.** A sedge overlay cut from BASE over S2 leaked into the water (patchy diff mask). It was replaced by a generated S3 plate registered to BASE (full-plate crossfades, like the Canopy Grove).
+
+**Refero-informed UI.** Every find card now shows a small honey "kind" chip above its title (wildlife, flora, settlement story…, from the existing `PlayerCopy.DiscoveryCategory` table).
+- References: Lovi ingredient detail with its tag row above the details (3ff70373-39ed-4568-841e-8e5b3a18bf85), and komoot Highlights with its category row above the cards (7bca0892-8680-469b-a1c1-112759bf8da6).
+- komoot waypoint detail (07f54e49-38ad-406b-bd9a-c731255d5f0a) and Trip Way location card (0dc9a122-2e99-498a-88cf-078bf4c3e9ab) confirmed keeping a single full-width close action.
+- The D-226 travel chip row carries the new wetland chip unchanged.
+
+**Defect found in self-review.** In the first offline composite the cranes stood half on the boardwalk beside the right islet. They were moved onto the left islet (x 0.59, feet 0.585), and the tap region moved with them.
+
+**Licence check (KI-032).** The only non-interactive path on the box is `Unity.Licensing.Client --syncEntitlements`. It only replicates from a floating licence server ("Floating license server is not configured"); `--showEntitlements` reports "No licenses were found". No Hub CLI is installed. So no free, non-interactive, already-signed-in refresh exists, and Michael's Hub sign-in is still required. No credential or licence file was read or touched.
+
+**Evidence.**
+- Unity C# compile check (Shell, Shell.Editor, EditMode, PlayMode incl. the new `Capture_east_wetland_arc_with_rowan_boardwalk_and_cranes`): PASS.
+- 13 pure-logic tests run headlessly outside Unity: 7 Wetland + 6 Settlement, 13/13 pass. A mutation makes them fail.
+- 31/31 catalog entries resolve to files.
+- Key sweeps: wetland sprites 0 dark-pocket / 0 bright-key px; worst sprite in `Resources/Art` is 2.
+- `verify-unity-meta` PASS (208); guard suite 51/51.
+- Offline composite (NOT a Unity capture): `docs/evidence/d227-wetland/wetland-arc-OFFLINE-preview.jpg`.

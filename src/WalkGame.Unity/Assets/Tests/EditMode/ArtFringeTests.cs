@@ -51,6 +51,13 @@ namespace WalkGame.Shell.Tests
             foreach (var r in rel) AssertFringe(r);
         }
 
+        /// <summary>D-227: the crane find (chroma-keyed) and the boardwalk overlay carry no key-green rim.</summary>
+        [Test] public void Wetland_cranes_and_boardwalk_layers_have_no_key_fringe()
+        {
+            AssertFringe("Assets/Resources/Art/Wetland/cranes.png");
+            AssertFringe("Assets/Resources/Art/Wetland/wetland_boardwalk_B.png");
+        }
+
         /// <summary>D-226: the generator keyed the villager on a DARK green (#007000-ish); a pocket inside the basket
         /// handle escaped both the bright-only key-green sweep (g ≥ 150) and the rim metric. Any-brightness pure-green
         /// pixels on every cut-out (alpha) sprite stay at stray-pixel level (≤ 4).</summary>

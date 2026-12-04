@@ -3,7 +3,7 @@
 # Compile-only check of the Unity C# (Shell, Shell.Editor, EditMode + PlayMode tests) against the real
 # Unity 6000.3.26f1 reference assemblies, for when the editor licence is unavailable. NOT a Unity run.
 set -euo pipefail
-WT="${1:-$(git rev-parse --show-toplevel)}"; OUT="${2:-$(mktemp -d)}"; cd "$OUT"; U=$HOME/Unity/Hub/Editor/6000.3.26f1/Editor/Data/Managed
+WT="$(cd "${1:-$(git rev-parse --show-toplevel)}" && pwd)"; OUT="${2:-$(mktemp -d)}"; cd "$OUT"; U=$HOME/Unity/Hub/Editor/6000.3.26f1/Editor/Data/Managed
 A="$WT/src/WalkGame.Unity/Assets"; L="$WT/src/WalkGame.Unity/Library"
 NUNIT=$(find "$L/PackageCache" -path '*com.unity.ext.nunit*' -name nunit.framework.dll | head -1)
 refs() { for f in "$@"; do echo "    <Reference Include=\"$(basename "$f" .dll)\"><HintPath>$f</HintPath><Private>false</Private></Reference>"; done; }

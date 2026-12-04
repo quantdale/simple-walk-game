@@ -92,5 +92,5 @@ All captures are **Unity editor captures (software GL), NOT device-tested** (KI-
 
 1. ~~Text shell in direction A~~ and ~~world-first boot~~ → D-215. ~~Painted Region map + lighter Home~~ → D-219.
 3. ~~Optional in-world play beyond dialogue~~ → D-216 + D-220 + D-222 (orchids). Residual: more finds, expeditions in-world.
-4. ~~Third painted place (Canopy Grove / Rowan)~~ → D-222. Residual: East Wetland / Eli, Observatory. Millbrook Settlement → D-226 (implemented + compile-checked; Unity-editor tests/captures blocked by KI-032, UNVERIFIED).
+4. ~~Third painted place (Canopy Grove / Rowan)~~ → D-222. Residual: Observatory / Eli. East Wetland → D-227 (implemented + compile-checked; Unity-editor tests/captures blocked by KI-032, UNVERIFIED). Millbrook Settlement → D-226 (implemented + compile-checked; Unity-editor tests/captures blocked by KI-032, UNVERIFIED).
 4. Device verification of everything above (KI-002).
