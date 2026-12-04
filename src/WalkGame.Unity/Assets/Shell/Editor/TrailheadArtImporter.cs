@@ -18,10 +18,12 @@ namespace WalkGame.Shell.Editor
         public const string SettlementFolder = "Assets/Resources/Art/Settlement/";
         /// <summary>D-227: the East Wetland art follows the same rules.</summary>
         public const string WetlandFolder = "Assets/Resources/Art/Wetland/";
+        /// <summary>D-228: the Ridge Observatory art follows the same rules.</summary>
+        public const string ObservatoryFolder = "Assets/Resources/Art/Observatory/";
 
         private void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(Folder) && !assetPath.StartsWith(IntakeFolder) && !assetPath.StartsWith(RegionFolder) && !assetPath.StartsWith(CanopyFolder) && !assetPath.StartsWith(SettlementFolder) && !assetPath.StartsWith(WetlandFolder)) return;
+            if (!assetPath.StartsWith(Folder) && !assetPath.StartsWith(IntakeFolder) && !assetPath.StartsWith(RegionFolder) && !assetPath.StartsWith(CanopyFolder) && !assetPath.StartsWith(SettlementFolder) && !assetPath.StartsWith(WetlandFolder) && !assetPath.StartsWith(ObservatoryFolder)) return;
             var t = (TextureImporter)assetImporter;
             t.textureType = TextureImporterType.Default;
             t.mipmapEnabled = false;

@@ -833,6 +833,129 @@ namespace WalkGame.Shell.PlayModeTests
             }
         }
 
+        [UnityTest] public IEnumerator Capture_ridge_observatory_arc_with_eli_rig_and_star_chart()
+        {
+            string outDir = Environment.GetEnvironmentVariable("WG_TRAILHEAD_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(outDir)) { Assert.Ignore("WG_TRAILHEAD_CAPTURE_DIR not set"); yield break; }
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) { Assert.Ignore("no graphics device"); yield break; }
+            Directory.CreateDirectory(outDir);
+            var dir = Path.Combine(UnityEngine.Application.temporaryCachePath, "wg-ro-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var worldRt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var uiRt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var go = new GameObject("observatory-world");
+            try
+            {
+                var clock = new ManualClock(new DateTimeOffset(2026, 3, 2, 9, 0, 0, TimeSpan.Zero));
+                var s = ShellBootstrap.CreateSession(dir, new ShellConnectionPort(true), clock);
+                Assert.AreEqual(StartStatus.NewGameCreated, s.StartNewGame(42UL, overwriteExisting: false).Status);
+                int walk = 0;
+                void Walk(long steps, double hours)
+                {
+                    clock.Advance(TimeSpan.FromHours(hours));
+                    s.IngestActivityBatch(new[] { new NormalizedActivityRecord("capture", "m" + (++walk), ActivityCategory.Walking, ActivityUnits.Steps, steps, clock.UtcNow.AddMinutes(-30), clock.UtcNow) });
+                    if (s.GetPendingReturnSummary() != null) s.AcknowledgeReturnSummary();
+                }
+                ProjectStatus St(string id) => s.GetProjects().Projects.Single(p => p.ProjectId == id).Status;
+                void Finish(string id)
+                {
+                    if (St(id) == ProjectStatus.Available) Assert.IsTrue(s.EnqueueProject(id).IsSuccess, id);
+                    for (int i = 0; i < 200 && St(id) != ProjectStatus.Completed; i++) Walk(4000, 4);
+                    Assert.AreEqual(ProjectStatus.Completed, St(id), id);
+                }
+                Finish("proj.clear-trailhead"); Finish("proj.rebuild-trail-bridges");
+
+                var panel = ScriptableObject.CreateInstance<PanelSettings>();
+                panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("ShellTheme");
+                panel.targetTexture = uiRt; panel.scaleMode = PanelScaleMode.ConstantPixelSize; panel.scale = 1f;
+                panel.clearColor = true; panel.colorClearValue = new Color(0, 0, 0, 0);
+                var host = go.AddComponent<TrailheadWorldHost>();
+                host.Open(s, new InMemoryPresentationMemory(), NullOsMotionPreference.Instance, 1f, () => { }, panel, worldRt, ObservatoryArt.LocationId);
+                host.Place.ReducedMotion = true;
+                Assert.IsNotNull(host.Observatory);
+                var caption = new Label { name = "capture-caption" }; caption.style.position = Position.Absolute; caption.style.bottom = 8; caption.style.left = 8; caption.style.right = 8;
+                caption.style.backgroundColor = new Color(0.24f, 0.25f, 0.22f, 0.8f); caption.style.color = Color.white; caption.style.fontSize = 14; caption.style.whiteSpace = WhiteSpace.Normal;
+                caption.pickingMode = PickingMode.Ignore;
+                var cam = go.GetComponentInChildren<Camera>();
+                var shots = new List<string>();
+                IEnumerator Shot(string name, string note)
+                {
+                    if (caption.parent != host.Overlay) host.Overlay!.Add(caption);
+                    var f = host.Observatory!.Frame!;
+                    caption.text = "Unity editor capture (software GL, not a device) · Phase D Ridge Observatory · arc " + f.Arc
+                        + " · working " + f.WorkingShare.ToString("0.00") + " · " + note;
+                    host.Place.Settle();
+                    for (int i = 0; i < 6; i++) yield return null;
+                    cam.Render();
+                    Dump(worldRt, Path.Combine(outDir, name + ".world")); Dump(uiRt, Path.Combine(outDir, name + ".ui"));
+                    shots.Add(name);
+                    Debug.Log("WG_TRAILHEAD_CAPTURE " + name + " " + caption.text);
+                }
+                float aspect = (float)W / H;
+                Assert.AreEqual(0, host.Observatory!.Frame!.Arc);
+                Assert.IsFalse(host.Observatory.EliVisible, "Eli arrives with the lookout");
+                yield return Shot("observatory-o0-abandoned", "canonical: trail bridges done; lookout not open");
+                Finish(ObservatoryArt.LookoutId);
+                host.Controller.Resume();
+                Assert.IsTrue(host.Observatory.EliVisible, "content puts Eli here after the lookout opens");
+                Assert.AreEqual(ObservatoryTarget.Eli, host.TapObservatoryAt(new Vector2(ObservatoryArt.EliX, 0.66f), aspect));
+                Assert.IsNotNull(host.Place.Dialogue);
+                yield return Shot("observatory-dialogue-eli", "tap Eli (skippable)");
+                host.Controller.SkipDialogue(); host.Controller.CloseLocation();
+
+                Assert.IsTrue(s.EnqueueProject(ObservatoryArt.DomeId).IsSuccess);
+                for (int i = 0; i < 200 && host.Observatory.Frame!.WorkingShare <= 0.15f + 1e-3f && St(ObservatoryArt.DomeId) != ProjectStatus.Completed; i++) { Walk(1500, 2); host.Controller.Resume(); }
+                if (St(ObservatoryArt.DomeId) == ProjectStatus.Active)
+                    yield return Shot("observatory-o1-dome-building", "canonical: dome being refitted");
+                Finish(ObservatoryArt.DomeId);
+                host.Controller.Resume();
+                Assert.AreEqual(1, host.Observatory.Frame!.Arc, "dome refit ⇒ functional");
+                yield return Shot("observatory-o2-dome-turns", "canonical: dome refitted; the chart glows on the dome");
+                Assert.IsTrue(host.Observatory.ChartTappable, "the dome refit unlocks the star chart find");
+                Assert.AreEqual(ObservatoryTarget.Dome, host.TapObservatoryAt(new Vector2(ObservatoryArt.DomeX, ObservatoryArt.DomeY), aspect));
+                Assert.AreEqual("find:" + ObservatoryArt.DiscoveryId, host.ShownCard);
+                Assert.AreEqual(PlayerStrings.T("discovery.kind.science"), host.Overlay!.Q<Label>("find-category").text, "the find card names its kind");
+                yield return Shot("observatory-star-chart-find-card", "tap the dome → the star chart find (in-engine text)");
+                host.CloseFind();
+
+                string[] prefer = { "proj.build-workshop", ObservatoryArt.CalibrateId, "proj.wetland-drainage", "proj.wetland-boardwalk", "proj.clear-fallen-timber",
+                    "proj.plant-woodland-understory", ObservatoryArt.SurveyId };
+                var seen = new HashSet<string> { "1" };
+                for (int day = 0; day < 900 && !seen.Contains("3"); day++)
+                {
+                    if (!s.GetProjects().Projects.Any(p => p.Status == ProjectStatus.Queued || p.Status == ProjectStatus.Active))
+                    {
+                        var avail = s.GetProjects().Projects.Where(p => p.Status == ProjectStatus.Available).Select(p => p.ProjectId).ToList();
+                        var pick = prefer.FirstOrDefault(avail.Contains) ?? avail.FirstOrDefault();
+                        if (pick != null) s.EnqueueProject(pick);
+                    }
+                    Walk(20000, 24);
+                    host.Controller.Resume();
+                    var f = host.Observatory!.Frame!;
+                    host.Place.ReducedMotion = true;
+                    if (f.Arc == 2 && seen.Add("2")) yield return Shot("observatory-o3-rig-calibrated", "canonical: day " + (day + 1) + " · survey rig calibrated");
+                    if (f.Arc == 3 && seen.Add("3")) yield return Shot("observatory-o4-restored", "canonical: day " + (day + 1) + " · valley survey complete");
+                }
+                Assert.IsTrue(seen.Contains("3"), "restored in real play");
+                Assert.IsTrue(host.Observatory!.RigShown);
+                host.GoTo(TrailheadArt.LocationId); host.GoTo(ObservatoryArt.LocationId);   // rebuild the overlay with every place open
+                host.Place.ReducedMotion = true;
+                yield return Shot("observatory-o4-travel-strip", "all places open: one scrolling chip line");
+                var chips = host.Overlay!.Query<Button>().Where(b => b.name.StartsWith("world-travel") || b.name == "world-find").ToList();
+                Assert.GreaterOrEqual(chips.Count, 5, "five other places + the find");
+                foreach (var b in chips) Assert.AreEqual(chips[0].worldBound.y, b.worldBound.y, 0.5f, b.name + " stays on the one strip line");
+                Assert.Less(chips[0].worldBound.yMax, ObservatoryArt.TapRegions.First(r => r.target == ObservatoryTarget.Dome).y0 * H, "the strip never reaches the dome");
+                Assert.AreEqual(ObservatoryTarget.Rig, host.TapObservatoryAt(new Vector2(ObservatoryArt.RigX, ObservatoryArt.RigFeetY - 0.05f), aspect));
+                File.WriteAllText(Path.Combine(outDir, "captures-observatory.txt"), string.Join("\n", shots) + "\nmissing keys: " + string.Join(", ", host.Observatory.MissingKeys) + "\n");
+            }
+            finally
+            {
+                if (go != null) UnityEngine.Object.DestroyImmediate(go);
+                worldRt.Release(); uiRt.Release();
+                try { Directory.Delete(dir, true); } catch (IOException) { }
+            }
+        }
+
         private static void Dump(RenderTexture rt, string path)
         {
             var prev = RenderTexture.active;

@@ -33,6 +33,8 @@ namespace WalkGame.Shell.Presentation
         public SettlementSceneView? Settlement => _place as SettlementSceneView;
         /// <summary>D-227: the East Wetland view, or null while another place is shown.</summary>
         public WetlandSceneView? Wetland => _place as WetlandSceneView;
+        /// <summary>D-228: the Ridge Observatory view, or null while another place is shown.</summary>
+        public ObservatorySceneView? Observatory => _place as ObservatorySceneView;
         public string LocationId => _place.LocationId;
         private GameSession _session = null!; private IPresentationMemory _memory = null!; private IOsMotionPreference _os = null!;
         private float _textScale; private PanelSettings? _panelOverride; private RenderTexture? _target;
@@ -73,12 +75,14 @@ namespace WalkGame.Shell.Presentation
             string name = locationId == RiverIntakeArt.LocationId ? "intake-view"
                 : locationId == CanopyGroveArt.LocationId ? "canopy-view"
                 : locationId == SettlementArt.LocationId ? "settlement-view"
-                : locationId == WetlandArt.LocationId ? "wetland-view" : "trailhead-view";
+                : locationId == WetlandArt.LocationId ? "wetland-view"
+                : locationId == ObservatoryArt.LocationId ? "observatory-view" : "trailhead-view";
             _viewGo = new GameObject(name); _viewGo.transform.SetParent(transform, false);
             if (locationId == RiverIntakeArt.LocationId) _place = _viewGo.AddComponent<RiverIntakeSceneView>();
             else if (locationId == CanopyGroveArt.LocationId) _place = _viewGo.AddComponent<CanopyGroveSceneView>();
             else if (locationId == SettlementArt.LocationId) _place = _viewGo.AddComponent<SettlementSceneView>();
             else if (locationId == WetlandArt.LocationId) _place = _viewGo.AddComponent<WetlandSceneView>();
+            else if (locationId == ObservatoryArt.LocationId) _place = _viewGo.AddComponent<ObservatorySceneView>();
             else _place = _viewGo.AddComponent<TrailheadSceneView>();
             _place.Build();
             _place.ReducedMotion = MotionPreference.Effective(_session.GetSettings().ReducedMotion, _os);
@@ -103,6 +107,7 @@ namespace WalkGame.Shell.Presentation
             Canopy != null ? CanopyGroveArt.DiscoveryId
             : Settlement != null ? SettlementArt.DiscoveryId
             : Wetland != null ? WetlandArt.DiscoveryId
+            : Observatory != null ? ObservatoryArt.DiscoveryId
             : Intake != null ? RiverIntakeArt.DiscoveryId
             : TrailheadArt.DiscoveryId;
 
@@ -120,6 +125,7 @@ namespace WalkGame.Shell.Presentation
             if (Canopy != null) Canopy.SetDiscovery(unlocked, reviewed);
             else if (Settlement != null) Settlement.SetDiscovery(unlocked, reviewed);
             else if (Wetland != null) Wetland.SetDiscovery(unlocked, reviewed);
+            else if (Observatory != null) Observatory.SetDiscovery(unlocked, reviewed);
             else if (Intake != null) Intake.SetDiscovery(unlocked, reviewed);
             else if (_place is TrailheadSceneView th) th.SetDiscovery(unlocked, reviewed);
             if (_plateButton != null)
@@ -127,6 +133,7 @@ namespace WalkGame.Shell.Presentation
                 bool show = Canopy != null ? Canopy.OrchidsTappable
                     : Settlement != null ? Settlement.LedgerTappable
                     : Wetland != null ? Wetland.CranesTappable
+                    : Observatory != null ? Observatory.ChartTappable
                     : Intake != null ? Intake.PlateTappable
                     : (_place is TrailheadSceneView v && v.MillstoneTappable);
                 _plateButton.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
@@ -142,6 +149,7 @@ namespace WalkGame.Shell.Presentation
             bool offered = Canopy != null ? Canopy.OrchidsTappable
                 : Settlement != null ? Settlement.LedgerTappable
                 : Wetland != null ? Wetland.CranesTappable
+                    : Observatory != null ? Observatory.ChartTappable
                 : Intake != null ? Intake.PlateTappable
                 : (_place is TrailheadSceneView v && v.MillstoneTappable);
             if (!offered) return false;
@@ -190,13 +198,17 @@ namespace WalkGame.Shell.Presentation
             home.style.position = Position.Absolute; home.style.top = 12; home.style.right = 12; home.style.minHeight = 48;
             Style(home, Canvas, Charcoal, 18 * Mathf.Max(1f, _place.TextScale));
             root.Add(home);
-            // D-216/D-222/D-226: travel among painted places that are open to the player. D-226: one wrapping chip row in
-            // the sky band left of Home (Refero: map apps keep a single corner control and compact place chips), so four
-            // places never stack a column of wide buttons over the scene.
-            var row = new VisualElement { name = "world-travel-row", pickingMode = PickingMode.Ignore };
-            row.style.position = Position.Absolute; row.style.top = 12; row.style.left = 12; row.style.right = 96 * Mathf.Max(1f, _place.TextScale);
-            row.style.flexDirection = FlexDirection.Row; row.style.flexWrap = Wrap.Wrap; row.style.alignItems = Align.FlexStart;
-            root.Add(row);
+            // D-216/D-222/D-226: travel among painted places that are open to the player, in the sky band left of Home
+            // (Refero: map apps keep a single corner control and compact place chips). D-228: with six places the wrapping
+            // row grew to three or four lines (more at 2x text) and reached the observatory dome, where the find sits, so the
+            // chips now stay on ONE line that scrolls sideways (Refero: Google Maps saved-place shortcut row, Tripsy
+            // category row).
+            var strip = new ScrollView(ScrollViewMode.Horizontal) { name = "world-travel-strip" };
+            strip.horizontalScrollerVisibility = ScrollerVisibility.Hidden; strip.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            strip.style.position = Position.Absolute; strip.style.top = 12; strip.style.left = 12; strip.style.right = 96 * Mathf.Max(1f, _place.TextScale);
+            root.Add(strip);
+            var row = strip.contentContainer; row.name = "world-travel-row";
+            row.style.flexDirection = FlexDirection.Row; row.style.flexWrap = Wrap.NoWrap; row.style.alignItems = Align.FlexStart;
             bool firstTravel = true;
             foreach (var (id, key) in TravelTargets())
             {
@@ -210,7 +222,7 @@ namespace WalkGame.Shell.Presentation
             }
             _plateButton = null;
             {   // screen-reader / keyboard route to the same optional find (the glow ring is the sighted route)
-                string key = Canopy != null ? "world.orchids" : Settlement != null ? "world.ledger" : Wetland != null ? "world.cranes" : Intake != null ? "world.plate" : "world.millstone";
+                string key = Canopy != null ? "world.orchids" : Settlement != null ? "world.ledger" : Wetland != null ? "world.cranes" : Observatory != null ? "world.starChart" : Intake != null ? "world.plate" : "world.millstone";
                 _plateButton = new Button(() => OpenFind()) { text = PlayerStrings.T(key), name = "world-find" };
                 Chip(_plateButton, 15 * Mathf.Max(1f, _place.TextScale));
                 row.Add(_plateButton);
@@ -228,6 +240,7 @@ namespace WalkGame.Shell.Presentation
         private bool CanopyOpen() => PlaceOpen(CanopyGroveArt.LocationId);
         private bool SettlementOpen() => PlaceOpen(SettlementArt.LocationId);
         private bool WetlandOpen() => PlaceOpen(WetlandArt.LocationId);
+        private bool ObservatoryOpen() => PlaceOpen(ObservatoryArt.LocationId);
 
         private System.Collections.Generic.List<(string id, string key)> TravelTargets()
         {
@@ -238,6 +251,7 @@ namespace WalkGame.Shell.Presentation
             if (here != CanopyGroveArt.LocationId && CanopyOpen()) list.Add((CanopyGroveArt.LocationId, "world.goCanopy"));
             if (here != SettlementArt.LocationId && SettlementOpen()) list.Add((SettlementArt.LocationId, "world.goSettlement"));
             if (here != WetlandArt.LocationId && WetlandOpen()) list.Add((WetlandArt.LocationId, "world.goWetland"));
+            if (here != ObservatoryArt.LocationId && ObservatoryOpen()) list.Add((ObservatoryArt.LocationId, "world.goObservatory"));
             return list;
         }
 
@@ -321,11 +335,33 @@ namespace WalkGame.Shell.Presentation
             return target;
         }
 
+        /// <summary>D-228: a tap on the Ridge Observatory (Eli talks, the dome opens the star chart find, the rig/tower open their card or the place).</summary>
+        public ObservatoryTarget TapObservatoryAt(Vector2 screen01, float aspect)
+        {
+            if (Observatory == null) return ObservatoryTarget.None;
+            var art = TrailheadArt.ScreenToArt(screen01.x, screen01.y, aspect);
+            var target = ObservatoryArt.HitTest(art.x, art.y, Observatory.EliVisible, Observatory.ChartTappable, Observatory.RigShown);
+            switch (target)
+            {
+                case ObservatoryTarget.Eli: Controller.TapCharacter(ObservatoryArt.EliId); break;
+                case ObservatoryTarget.Dome: OpenFind(); break;
+                case ObservatoryTarget.Rig:
+                    if (Controller.TapProp(ObservatoryArt.CalibrateId) != TapOutcome.Opened) Controller.TapLandmark(ObservatoryArt.LocationId);
+                    break;
+                case ObservatoryTarget.Tower:
+                    if (Controller.TapProp(ObservatoryArt.DomeId) != TapOutcome.Opened) Controller.TapLandmark(ObservatoryArt.LocationId);
+                    break;
+                case ObservatoryTarget.Ridge: Controller.TapLandmark(ObservatoryArt.LocationId); break;
+            }
+            return target;
+        }
+
         public TrailheadTarget TapAt(Vector2 screen01, float aspect)
         {
             if (Canopy != null) { TapCanopyAt(screen01, aspect); return TrailheadTarget.None; }
             if (Settlement != null) { TapSettlementAt(screen01, aspect); return TrailheadTarget.None; }
             if (Wetland != null) { TapWetlandAt(screen01, aspect); return TrailheadTarget.None; }
+            if (Observatory != null) { TapObservatoryAt(screen01, aspect); return TrailheadTarget.None; }
             if (Intake != null) { TapIntakeAt(screen01, aspect); return TrailheadTarget.None; }
             var art = TrailheadArt.ScreenToArt(screen01.x, screen01.y, aspect);
             var target = TrailheadArt.HitTest(art.x, art.y, View.MiraVisible, View.MillstoneTappable);
@@ -408,7 +444,7 @@ namespace WalkGame.Shell.Presentation
         private static void Chip(Button b, float size)
         {
             Style(b, Canvas, Charcoal, size);
-            b.style.whiteSpace = WhiteSpace.Normal; b.style.maxWidth = 280; b.style.marginTop = 0; b.style.marginBottom = 6; b.style.marginRight = 6; b.style.marginLeft = 0;
+            b.style.whiteSpace = WhiteSpace.NoWrap; b.style.flexShrink = 0; b.style.marginTop = 0; b.style.marginBottom = 6; b.style.marginRight = 6; b.style.marginLeft = 0;
             b.style.paddingLeft = 12; b.style.paddingRight = 12; b.style.borderTopLeftRadius = 24; b.style.borderTopRightRadius = 24;
             b.style.borderBottomLeftRadius = 24; b.style.borderBottomRightRadius = 24;
         }
