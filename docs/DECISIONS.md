@@ -4188,3 +4188,23 @@ card collapses to a few summary lines; full landmark phrases ride on each place 
 Both fail on the pre-fix assets (1449 / 98 / 163 px). No Domain/Application/save-schema change.
 
 **Evidence** (`docs/evidence/d225-greenfix/`, Unity editor, NOT a device). `hip-crop-before-after.png`: D-224 capture on the left, D-225 on the right. Full-frame key-green pixels in canopy-s4-flourishing went from 94 to 0, canopy-s0-rowan from 88 to 0. Suites: EditMode 413/413, PlayMode Xvfb 9/9, nographics 4 passed + 5 skipped, .NET 1871/1871 (162 + 252 + 1457).
+
+## D-226 — Millbrook Settlement painted place: workshop→power arc, Tavi, villager, ledger find; dark-key pocket gate; travel chip row (2026-12-04)
+
+**Status:** Accepted (agent). **Verification:** implemented; compile-checked against real Unity 6000.3.26f1 reference assemblies; pure-logic tests run headlessly outside Unity; **Unity-editor tests and captures NOT run (KI-032, Unity licence expired)**; device UNVERIFIED (KI-002).
+
+**What.** `lm.settlement` becomes the fourth painted Region-1 place (direction A, D-170 AI art with provenance rows D226-0001…0010).
+- `SettlementArt` (pure presentation) maps the authored `SettlementProgression` arc (1 workshop, 2 lay-water-lines, 3 market hall, 4 power) plus the landmark stage floor (Stabilized→1, Functional→3, Restored→4) to cumulative layers: abandoned S0 → tended S2 + restored workshop (arc ≥1) → working well (≥2) → market hall (≥3) → fully lit S4 with lantern flicker (≥4).
+- Lanterns stay dark until power is wired: the lit lanterns were punched out of the overlays (defect found in self-review).
+- Tavi keeps one identity: the River Intake art, cut-out parts and portraits are reused (content already moves `npc.tavi` to the settlement after `proj.build-workshop`).
+- A new villager (elderly baker, `npc.villager`, body + head cut-out idle) appears from the market hall onward.
+- Optional find: `disc.workshop-ledger` beside the workshop (glow, tap → find card), all hits ≥ 48 px.
+- `SettlementSceneView` (IPaintedPlaceView); `TrailheadWorldHost` adds "Walk to Millbrook Settlement" travel and tap dispatch; `RegionArt.IsPaintedPlace` includes the settlement. No Domain/Application/save-schema change.
+
+**Dark-key pocket gate.** The villager's basket handle enclosed a *dark* chroma pocket (970 px, g≈60–140) that D-225's bright-key cleaner missed. New `tools/art/dark_key_pocket_clean.py` (pocket = g>r+60, g>b+60, sat ≥ 0.70, g ≥ 60 → alpha 0; greenish 7 px ring → alpha 0; despill). New ArtFringeTests: no alpha sprite under `Resources/Art` may hold > 4 dark-key pixels (shipped sprites score 0–2, settlement 0, offline check), plus a villager idle composite key-green check.
+
+**Refero-informed UI.** The world travel/find buttons move from a right-hand vertical stack to a wrapping chip row at the top-left (15 pt, radius 24, min height 48), leaving one corner control (Home) and the painted scene clear. References: CARROT Weather floating place card over a map (13e8737b-39f6-41f8-8718-ba931c9406d4) and Gowalla bottom card with a single top-right X (26688155-1868-4c2c-a0c8-3890f3279a40) informed the compact chip row and single corner control. Lungy avatar-anchored speech bubble with one full-width action (5488fdac-f62d-460e-8907-12df6abbab01) confirmed keeping the existing portrait + bubble dialogue panel unchanged.
+
+**Hit-region fix found by the headless run.** The ledger tap at (0.80, 0.645) fell through to Square because the workshop region stopped at y 0.64; the workshop region now ends at 0.67.
+
+**Evidence.** `.NET` 1,878/1,878 (Domain 165, Infrastructure 255, Application 1,458; headless-tested). Unity C# compile check: Shell, Shell.Editor, EditMode tests, PlayMode tests all build. 6 of 10 SettlementArtTests run headlessly outside Unity (pure logic), 6/6 pass, plus all 17 catalog entries resolve to files. EditMode/PlayMode/capture: blocked (KI-032, `docs/evidence/d226-settlement/editmode-run.log`). Offline layer composites (NOT Unity captures): `docs/evidence/d226-settlement/settlement-arc-OFFLINE-preview.jpg`. `verify-unity-meta` PASS; guard suite 51/51.

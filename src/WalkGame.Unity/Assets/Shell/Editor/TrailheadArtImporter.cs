@@ -14,10 +14,12 @@ namespace WalkGame.Shell.Editor
         public const string RegionFolder = "Assets/Resources/Art/Region/";
         /// <summary>D-222: the Canopy Grove art follows the same rules.</summary>
         public const string CanopyFolder = "Assets/Resources/Art/Canopy/";
+        /// <summary>D-226: the Millbrook Settlement art follows the same rules.</summary>
+        public const string SettlementFolder = "Assets/Resources/Art/Settlement/";
 
         private void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(Folder) && !assetPath.StartsWith(IntakeFolder) && !assetPath.StartsWith(RegionFolder) && !assetPath.StartsWith(CanopyFolder)) return;
+            if (!assetPath.StartsWith(Folder) && !assetPath.StartsWith(IntakeFolder) && !assetPath.StartsWith(RegionFolder) && !assetPath.StartsWith(CanopyFolder) && !assetPath.StartsWith(SettlementFolder)) return;
             var t = (TextureImporter)assetImporter;
             t.textureType = TextureImporterType.Default;
             t.mipmapEnabled = false;

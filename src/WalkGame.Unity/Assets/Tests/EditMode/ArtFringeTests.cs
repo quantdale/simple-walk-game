@@ -39,6 +39,90 @@ namespace WalkGame.Shell.Tests
             foreach (var r in rel) AssertFringe(r);
         }
 
+        [Test] public void Settlement_villager_and_find_layers_have_no_key_fringe()
+        {
+            string[] rel =
+            {
+                "Assets/Resources/Art/Settlement/villager_body.png",
+                "Assets/Resources/Art/Settlement/villager_part_body.png",
+                "Assets/Resources/Art/Settlement/villager_part_head.png",
+                "Assets/Resources/Art/Settlement/ledger.png",
+            };
+            foreach (var r in rel) AssertFringe(r);
+        }
+
+        /// <summary>D-226: the generator keyed the villager on a DARK green (#007000-ish); a pocket inside the basket
+        /// handle escaped both the bright-only key-green sweep (g ≥ 150) and the rim metric. Any-brightness pure-green
+        /// pixels on every cut-out (alpha) sprite stay at stray-pixel level (≤ 4).</summary>
+        [Test] public void No_cutout_sprite_under_Resources_Art_contains_a_dark_key_pocket()
+        {
+            string root = Path.GetFullPath(Path.Combine(global::UnityEngine.Application.dataPath, ".."));
+            var files = Directory.GetFiles(Path.Combine(root, "Assets/Resources/Art"), "*.png", SearchOption.AllDirectories);
+            var bad = new System.Collections.Generic.List<string>();
+            int cutouts = 0;
+            foreach (var f in files)
+            {
+                var tex = LoadPng(f.Substring(root.Length + 1));
+                try
+                {
+                    var px = tex.GetPixels32();
+                    if (!px.Any(c => c.a < 250)) continue;            // opaque ground plates: painted foliage is allowed
+                    cutouts++;
+                    int n = DarkKeyPixelCount(px);
+                    if (n > 4) bad.Add(f.Substring(root.Length + 1) + "=" + n);
+                }
+                finally { Object.DestroyImmediate(tex); }
+            }
+            Assert.Greater(cutouts, 20, "cut-out sweep found sprites");
+            Assert.IsEmpty(bad, "dark key-green pockets: " + string.Join(", ", bad));
+        }
+
+        /// <summary>D-226: the villager's cut-out idle composite (body + head per SettlementArt.VillagerParts) carries no key green.</summary>
+        [Test] public void Villager_cutout_idle_composite_has_no_key_green()
+        {
+            int w = SettlementArt.VillagerCanvasW, h = SettlementArt.VillagerCanvasH;
+            var canvas = new Color32[w * h];
+            foreach (var p in SettlementArt.VillagerParts.OrderBy(p => p.order))
+            {
+                var tex = LoadPng("Assets/Resources/Art/Settlement/" + p.name + ".png");
+                try
+                {
+                    var src = tex.GetPixels32();
+                    for (int y = 0; y < Mathf.Min(p.h, tex.height); y++)
+                    for (int x = 0; x < Mathf.Min(p.w, tex.width); x++)
+                    {
+                        int cx = p.x + x, cyTop = p.y + y;
+                        if (cx < 0 || cx >= w || cyTop < 0 || cyTop >= h) continue;
+                        var s = src[(tex.height - 1 - y) * tex.width + x];
+                        if (s.a == 0) continue;
+                        int di = (h - 1 - cyTop) * w + cx;
+                        canvas[di] = s.a >= canvas[di].a ? s : Color32.Lerp(canvas[di], s, s.a / 255f);
+                    }
+                }
+                finally { Object.DestroyImmediate(tex); }
+            }
+            Assert.Greater(canvas.Count(c => c.a > 12), w * h / 10, "composite has coverage");
+            Assert.LessOrEqual(DarkKeyPixelCount(canvas), 4, "composite dark key-green pixels");
+            var comp = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            try { comp.SetPixels32(canvas); Assert.AreEqual(0, KeyGreenPixelCount(comp), "composite bright key-green pixels"); }
+            finally { Object.DestroyImmediate(comp); }
+        }
+
+        /// <summary>Pure green of any brightness: green dominant by &gt;60 and saturation ≥ 0.70 (tools/art/dark_key_pocket_clean.py).</summary>
+        public static int DarkKeyPixelCount(Color32[] px)
+        {
+            int n = 0;
+            foreach (var c in px)
+            {
+                if (c.a <= 12) continue;
+                int r = c.r, g = c.g, b = c.b;
+                int max = Mathf.Max(r, Mathf.Max(g, b)), min = Mathf.Min(r, Mathf.Min(g, b));
+                float sat = max == 0 ? 0f : (max - min) / (float)max;
+                if (g >= 60 && g > r + 60 && g > b + 60 && sat >= 0.70f) n++;
+            }
+            return n;
+        }
+
         [Test] public void Orchid_sprite_is_humble_versus_Rowan_canvas()
         {
             var orch = LoadPng("Assets/Resources/Art/Canopy/orchids.png");
