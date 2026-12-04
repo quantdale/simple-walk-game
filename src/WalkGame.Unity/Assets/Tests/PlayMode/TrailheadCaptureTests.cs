@@ -716,6 +716,123 @@ namespace WalkGame.Shell.PlayModeTests
             }
         }
 
+        /// <summary>D-227: East Wetland in real play: drained → drainage building (water seeps back) → water + Rowan →
+        /// sedges (+ boardwalk when raised) → flourishing islets with the cranes find. Unity editor capture.</summary>
+        [UnityTest] public IEnumerator Capture_east_wetland_arc_with_rowan_boardwalk_and_cranes()
+        {
+            string outDir = Environment.GetEnvironmentVariable("WG_TRAILHEAD_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(outDir)) { Assert.Ignore("WG_TRAILHEAD_CAPTURE_DIR not set"); yield break; }
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) { Assert.Ignore("no graphics device"); yield break; }
+            Directory.CreateDirectory(outDir);
+            var dir = Path.Combine(UnityEngine.Application.temporaryCachePath, "wg-ew-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var worldRt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var uiRt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var go = new GameObject("wetland-world");
+            try
+            {
+                var clock = new ManualClock(new DateTimeOffset(2026, 3, 2, 9, 0, 0, TimeSpan.Zero));
+                var s = ShellBootstrap.CreateSession(dir, new ShellConnectionPort(true), clock);
+                Assert.AreEqual(StartStatus.NewGameCreated, s.StartNewGame(42UL, overwriteExisting: false).Status);
+                int walk = 0;
+                void Walk(long steps, double hours)
+                {
+                    clock.Advance(TimeSpan.FromHours(hours));
+                    s.IngestActivityBatch(new[] { new NormalizedActivityRecord("capture", "m" + (++walk), ActivityCategory.Walking, ActivityUnits.Steps, steps, clock.UtcNow.AddMinutes(-30), clock.UtcNow) });
+                    if (s.GetPendingReturnSummary() != null) s.AcknowledgeReturnSummary();
+                }
+                ProjectStatus St(string id) => s.GetProjects().Projects.Single(p => p.ProjectId == id).Status;
+                void Finish(string id)
+                {
+                    if (St(id) == ProjectStatus.Available) Assert.IsTrue(s.EnqueueProject(id).IsSuccess, id);
+                    for (int i = 0; i < 200 && St(id) != ProjectStatus.Completed; i++) Walk(4000, 4);
+                    Assert.AreEqual(ProjectStatus.Completed, St(id), id);
+                }
+                Finish("proj.clear-trailhead"); Finish("proj.river-intake");
+
+                var panel = ScriptableObject.CreateInstance<PanelSettings>();
+                panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("ShellTheme");
+                panel.targetTexture = uiRt; panel.scaleMode = PanelScaleMode.ConstantPixelSize; panel.scale = 1f;
+                panel.clearColor = true; panel.colorClearValue = new Color(0, 0, 0, 0);
+                var host = go.AddComponent<TrailheadWorldHost>();
+                host.Open(s, new InMemoryPresentationMemory(), NullOsMotionPreference.Instance, 1f, () => { }, panel, worldRt, WetlandArt.LocationId);
+                host.Place.ReducedMotion = true;
+                Assert.IsNotNull(host.Wetland);
+                var caption = new Label { name = "capture-caption" }; caption.style.position = Position.Absolute; caption.style.bottom = 8; caption.style.left = 8; caption.style.right = 8;
+                caption.style.backgroundColor = new Color(0.24f, 0.25f, 0.22f, 0.8f); caption.style.color = Color.white; caption.style.fontSize = 14; caption.style.whiteSpace = WhiteSpace.Normal;
+                caption.pickingMode = PickingMode.Ignore;
+                var cam = go.GetComponentInChildren<Camera>();
+                var shots = new List<string>();
+                IEnumerator Shot(string name, string note)
+                {
+                    if (caption.parent != host.Overlay) host.Overlay!.Add(caption);
+                    var f = host.Wetland!.Frame!;
+                    caption.text = "Unity editor capture (software GL, not a device) · Phase D East Wetland · " + f.Stage.ToString().ToLowerInvariant()
+                        + " · water " + f.WaterShare.ToString("0.00") + " · " + note;
+                    host.Place.Settle();
+                    for (int i = 0; i < 6; i++) yield return null;
+                    cam.Render();
+                    Dump(worldRt, Path.Combine(outDir, name + ".world")); Dump(uiRt, Path.Combine(outDir, name + ".ui"));
+                    shots.Add(name);
+                    Debug.Log("WG_TRAILHEAD_CAPTURE " + name + " " + caption.text);
+                }
+                float aspect = (float)W / H;
+                Assert.AreEqual(0, host.Wetland!.Frame!.StageIndex);
+                Assert.IsFalse(host.Wetland.RowanVisible, "Rowan is not at the wetland before the drainage");
+                yield return Shot("wetland-w0-drained", "canonical: river intake done; drainage not started");
+
+                Assert.IsTrue(s.EnqueueProject(WetlandArt.DrainageId).IsSuccess);
+                for (int i = 0; i < 200 && host.Wetland.Frame!.WaterShare <= 0.15f + 1e-3f && St(WetlandArt.DrainageId) != ProjectStatus.Completed; i++) { Walk(1500, 2); host.Controller.Resume(); }
+                if (St(WetlandArt.DrainageId) == ProjectStatus.Active)
+                    yield return Shot("wetland-w1-drainage-building", "canonical: drainage being built; water seeping back");
+                Finish(WetlandArt.DrainageId);
+                host.Controller.Resume();
+                Assert.AreEqual(1, host.Wetland.Frame!.StageIndex, "drainage ⇒ water back");
+                Assert.IsTrue(host.Wetland.RowanVisible, "content moves Rowan here after the drainage");
+                yield return Shot("wetland-w2-water-rowan", "canonical: drainage done; Rowan tending the marsh");
+                Assert.AreEqual(WetlandTarget.Rowan, host.TapWetlandAt(new Vector2(WetlandArt.RowanX, 0.84f), aspect));
+                Assert.IsNotNull(host.Place.Dialogue);
+                yield return Shot("wetland-dialogue-rowan", "tap Rowan (skippable)");
+                host.Controller.SkipDialogue(); host.Controller.CloseLocation();
+
+                string[] prefer = { WetlandArt.SedgesId, "proj.rebuild-trail-bridges", WetlandArt.BoardwalkId, WetlandArt.IsletsId };
+                var seen = new HashSet<string> { "1" };
+                for (int day = 0; day < 600 && !seen.Contains("3"); day++)
+                {
+                    if (!s.GetProjects().Projects.Any(p => p.Status == ProjectStatus.Queued || p.Status == ProjectStatus.Active))
+                    {
+                        var avail = s.GetProjects().Projects.Where(p => p.Status == ProjectStatus.Available).Select(p => p.ProjectId).ToList();
+                        var pick = prefer.FirstOrDefault(avail.Contains) ?? avail.FirstOrDefault();
+                        if (pick != null) s.EnqueueProject(pick);
+                    }
+                    Walk(20000, 24);
+                    host.Controller.Resume();
+                    var f = host.Wetland!.Frame!;
+                    host.Place.ReducedMotion = true;
+                    if (f.StageIndex == 2 && seen.Add("2")) yield return Shot("wetland-w3-sedges", "canonical: day " + (day + 1) + " · sedge banks replanted");
+                    if (f.Boardwalk != null && seen.Add("b")) yield return Shot("wetland-boardwalk", "canonical: day " + (day + 1) + " · boardwalk raised");
+                    if (f.StageIndex == 3 && seen.Add("3")) yield return Shot("wetland-w4-flourishing-cranes", "canonical: day " + (day + 1) + " · islets built; the cranes are back");
+                }
+                Assert.IsTrue(seen.Contains("3"), "flourishing in real play");
+                Assert.IsTrue(host.Wetland!.CranesVisible);
+                Assert.IsTrue(host.Wetland.CranesTappable, "islets unlock the crane find");
+                Assert.AreEqual(WetlandTarget.Cranes, host.TapWetlandAt(new Vector2(WetlandArt.CranesX, WetlandArt.CranesFeetY - 0.03f), aspect));
+                Assert.AreEqual("find:" + WetlandArt.DiscoveryId, host.ShownCard);
+                Assert.AreEqual("wildlife", host.Overlay!.Q<Label>("find-category").text, "the find card names its kind");
+                yield return Shot("wetland-cranes-find-card", "tap the cranes → the find (in-engine text)");
+                host.Place.TextScale = 2f; host.OpenFind();
+                yield return Shot("wetland-cranes-find-card-text2x", "crane find at 2x text");
+                host.Place.TextScale = 1f; host.CloseFind();
+                File.WriteAllText(Path.Combine(outDir, "captures-wetland.txt"), string.Join("\n", shots) + "\nmissing keys: " + string.Join(", ", host.Wetland.MissingKeys) + "\n");
+            }
+            finally
+            {
+                if (go != null) UnityEngine.Object.DestroyImmediate(go);
+                worldRt.Release(); uiRt.Release();
+                try { Directory.Delete(dir, true); } catch (IOException) { }
+            }
+        }
+
         private static void Dump(RenderTexture rt, string path)
         {
             var prev = RenderTexture.active;

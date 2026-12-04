@@ -31,6 +31,8 @@ namespace WalkGame.Shell.Presentation
         public CanopyGroveSceneView? Canopy => _place as CanopyGroveSceneView;
         /// <summary>D-226: the Millbrook Settlement view, or null while another place is shown.</summary>
         public SettlementSceneView? Settlement => _place as SettlementSceneView;
+        /// <summary>D-227: the East Wetland view, or null while another place is shown.</summary>
+        public WetlandSceneView? Wetland => _place as WetlandSceneView;
         public string LocationId => _place.LocationId;
         private GameSession _session = null!; private IPresentationMemory _memory = null!; private IOsMotionPreference _os = null!;
         private float _textScale; private PanelSettings? _panelOverride; private RenderTexture? _target;
@@ -70,11 +72,13 @@ namespace WalkGame.Shell.Presentation
         {
             string name = locationId == RiverIntakeArt.LocationId ? "intake-view"
                 : locationId == CanopyGroveArt.LocationId ? "canopy-view"
-                : locationId == SettlementArt.LocationId ? "settlement-view" : "trailhead-view";
+                : locationId == SettlementArt.LocationId ? "settlement-view"
+                : locationId == WetlandArt.LocationId ? "wetland-view" : "trailhead-view";
             _viewGo = new GameObject(name); _viewGo.transform.SetParent(transform, false);
             if (locationId == RiverIntakeArt.LocationId) _place = _viewGo.AddComponent<RiverIntakeSceneView>();
             else if (locationId == CanopyGroveArt.LocationId) _place = _viewGo.AddComponent<CanopyGroveSceneView>();
             else if (locationId == SettlementArt.LocationId) _place = _viewGo.AddComponent<SettlementSceneView>();
+            else if (locationId == WetlandArt.LocationId) _place = _viewGo.AddComponent<WetlandSceneView>();
             else _place = _viewGo.AddComponent<TrailheadSceneView>();
             _place.Build();
             _place.ReducedMotion = MotionPreference.Effective(_session.GetSettings().ReducedMotion, _os);
@@ -98,6 +102,7 @@ namespace WalkGame.Shell.Presentation
         private string? ActiveDiscoveryId =>
             Canopy != null ? CanopyGroveArt.DiscoveryId
             : Settlement != null ? SettlementArt.DiscoveryId
+            : Wetland != null ? WetlandArt.DiscoveryId
             : Intake != null ? RiverIntakeArt.DiscoveryId
             : TrailheadArt.DiscoveryId;
 
@@ -114,12 +119,14 @@ namespace WalkGame.Shell.Presentation
             bool unlocked = r != null && r.Unlocked, reviewed = r != null && r.Reviewed;
             if (Canopy != null) Canopy.SetDiscovery(unlocked, reviewed);
             else if (Settlement != null) Settlement.SetDiscovery(unlocked, reviewed);
+            else if (Wetland != null) Wetland.SetDiscovery(unlocked, reviewed);
             else if (Intake != null) Intake.SetDiscovery(unlocked, reviewed);
             else if (_place is TrailheadSceneView th) th.SetDiscovery(unlocked, reviewed);
             if (_plateButton != null)
             {
                 bool show = Canopy != null ? Canopy.OrchidsTappable
                     : Settlement != null ? Settlement.LedgerTappable
+                    : Wetland != null ? Wetland.CranesTappable
                     : Intake != null ? Intake.PlateTappable
                     : (_place is TrailheadSceneView v && v.MillstoneTappable);
                 _plateButton.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
@@ -134,12 +141,21 @@ namespace WalkGame.Shell.Presentation
             if (_cards == null) return false;
             bool offered = Canopy != null ? Canopy.OrchidsTappable
                 : Settlement != null ? Settlement.LedgerTappable
+                : Wetland != null ? Wetland.CranesTappable
                 : Intake != null ? Intake.PlateTappable
                 : (_place is TrailheadSceneView v && v.MillstoneTappable);
             if (!offered) return false;
             var r = FindRow(); if (r == null) return false;
             _cards.Clear(); ShownCard = "find:" + r.DiscoveryId;
             var c = Card();
+            // D-227 (Refero: Lovi's tag row above an ingredient's details, komoot's category row above highlights): a small
+            // kind chip above the title says what sort of find this is (wildlife, flora, settlement story…).
+            var kind = new Label(PlayerCopy.DiscoveryCategory(r.Category)) { name = "find-category" };
+            kind.style.alignSelf = Align.FlexStart; kind.style.fontSize = 13 * _place.TextScale; kind.style.color = Charcoal;
+            kind.style.backgroundColor = new Color(0.898f, 0.729f, 0.412f, 0.55f);
+            kind.style.paddingLeft = 10; kind.style.paddingRight = 10; kind.style.paddingTop = 2; kind.style.paddingBottom = 2;
+            kind.style.borderTopLeftRadius = 12; kind.style.borderTopRightRadius = 12; kind.style.borderBottomLeftRadius = 12; kind.style.borderBottomRightRadius = 12;
+            kind.style.marginBottom = 6; c.Add(kind);
             var title = new Label(PlayerStrings.F("world.findHeading", WalkGame.Shell.PlayerCopy.Title(r.TitleKey))) { name = "find-title" }; Text(title, 20, true); c.Add(title);
             var body = _session.DiscoveryCopy(r.DiscoveryId, WalkGame.Application.Content.ContentText.Fields.Body, r.BodyKey);
             if (body != null) { var b = new Label(body) { name = "find-body" }; Text(b, 16, false); c.Add(b); }
@@ -194,7 +210,7 @@ namespace WalkGame.Shell.Presentation
             }
             _plateButton = null;
             {   // screen-reader / keyboard route to the same optional find (the glow ring is the sighted route)
-                string key = Canopy != null ? "world.orchids" : Settlement != null ? "world.ledger" : Intake != null ? "world.plate" : "world.millstone";
+                string key = Canopy != null ? "world.orchids" : Settlement != null ? "world.ledger" : Wetland != null ? "world.cranes" : Intake != null ? "world.plate" : "world.millstone";
                 _plateButton = new Button(() => OpenFind()) { text = PlayerStrings.T(key), name = "world-find" };
                 Chip(_plateButton, 15 * Mathf.Max(1f, _place.TextScale));
                 row.Add(_plateButton);
@@ -211,6 +227,7 @@ namespace WalkGame.Shell.Presentation
         private bool IntakeOpen() => PlaceOpen(RiverIntakeArt.LocationId);
         private bool CanopyOpen() => PlaceOpen(CanopyGroveArt.LocationId);
         private bool SettlementOpen() => PlaceOpen(SettlementArt.LocationId);
+        private bool WetlandOpen() => PlaceOpen(WetlandArt.LocationId);
 
         private System.Collections.Generic.List<(string id, string key)> TravelTargets()
         {
@@ -220,6 +237,7 @@ namespace WalkGame.Shell.Presentation
             if (here != RiverIntakeArt.LocationId && IntakeOpen()) list.Add((RiverIntakeArt.LocationId, "world.goIntake"));
             if (here != CanopyGroveArt.LocationId && CanopyOpen()) list.Add((CanopyGroveArt.LocationId, "world.goCanopy"));
             if (here != SettlementArt.LocationId && SettlementOpen()) list.Add((SettlementArt.LocationId, "world.goSettlement"));
+            if (here != WetlandArt.LocationId && WetlandOpen()) list.Add((WetlandArt.LocationId, "world.goWetland"));
             return list;
         }
 
@@ -282,10 +300,32 @@ namespace WalkGame.Shell.Presentation
             return target;
         }
 
+        /// <summary>D-227: a tap on the East Wetland (Rowan talks, the cranes open the find, the sluice/boardwalk open their card or the place).</summary>
+        public WetlandTarget TapWetlandAt(Vector2 screen01, float aspect)
+        {
+            if (Wetland == null) return WetlandTarget.None;
+            var art = TrailheadArt.ScreenToArt(screen01.x, screen01.y, aspect);
+            var target = WetlandArt.HitTest(art.x, art.y, Wetland.RowanVisible, Wetland.CranesTappable, Wetland.BoardwalkShown);
+            switch (target)
+            {
+                case WetlandTarget.Rowan: Controller.TapCharacter(WetlandArt.RowanId); break;
+                case WetlandTarget.Cranes: OpenFind(); break;
+                case WetlandTarget.Sluice:
+                    if (Controller.TapProp(WetlandArt.DrainageId) != TapOutcome.Opened) Controller.TapLandmark(WetlandArt.LocationId);
+                    break;
+                case WetlandTarget.Boardwalk:
+                    if (Controller.TapProp(WetlandArt.BoardwalkId) != TapOutcome.Opened) Controller.TapLandmark(WetlandArt.LocationId);
+                    break;
+                case WetlandTarget.Marsh: Controller.TapLandmark(WetlandArt.LocationId); break;
+            }
+            return target;
+        }
+
         public TrailheadTarget TapAt(Vector2 screen01, float aspect)
         {
             if (Canopy != null) { TapCanopyAt(screen01, aspect); return TrailheadTarget.None; }
             if (Settlement != null) { TapSettlementAt(screen01, aspect); return TrailheadTarget.None; }
+            if (Wetland != null) { TapWetlandAt(screen01, aspect); return TrailheadTarget.None; }
             if (Intake != null) { TapIntakeAt(screen01, aspect); return TrailheadTarget.None; }
             var art = TrailheadArt.ScreenToArt(screen01.x, screen01.y, aspect);
             var target = TrailheadArt.HitTest(art.x, art.y, View.MiraVisible, View.MillstoneTappable);

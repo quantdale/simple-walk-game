@@ -28,7 +28,8 @@ namespace WalkGame.Shell.Presentation
         /// <summary>Painted places the Region map can open in the world host today.</summary>
         public static bool IsPaintedPlace(string landmarkId) =>
             landmarkId == TrailheadArt.LocationId || landmarkId == RiverIntakeArt.LocationId || landmarkId == CanopyGroveArt.LocationId
-            || landmarkId == SettlementArt.LocationId;
+            || landmarkId == SettlementArt.LocationId
+            || landmarkId == WetlandArt.LocationId;
 
         /// <summary>Authored map pins: id, pin (x,y), label centre offset from pin (lx,ly) in art space.</summary>
         public static readonly (string id, float x, float y, float lx, float ly)[] Pins =
