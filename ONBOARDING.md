@@ -5,13 +5,10 @@ This is the canonical bootstrap entry point for a new workstation or a fresh cod
 ## 1. Preflight rule
 
 1. Clone the repository and enter its root.
-2. Confirm the intended repository/branch and fetch current `origin/main`.
-3. Read the repository control-plane documents before changing code: `AGENTS.md`, `README.md`, `docs/AGENT_EXECUTION_GUIDE.md`, `docs/ROADMAP.md`, `.agent/`.
-4. Install/verify the machine prerequisites below.
-5. Enable the committed agent integrations and repository-local skills.
-6. Restore dependencies from lockfiles/pins; do not casually upgrade them during bootstrap.
-7. Run the baseline validation commands.
-8. Only then begin a development campaign. If a prerequisite cannot be satisfied, record it as an environment blocker rather than weakening a gate.
+2. Confirm repository identity (`scripts/assert-repo-identity.sh` or `scripts\assert-repo-identity.ps1`) and fetch `origin/main`.
+3. Read `AGENTS.md` (the authoritative repository guide — **Product First, Engineering Second**). Consult `README.md` or domain docs in `docs/` as needed for your task.
+4. Install/verify the machine prerequisites below and restore dependencies from lockfiles/pins.
+5. For production integration or hardening work, run the baseline validation commands in §6. For isolated experimental discovery on a branch/worktree, get the project building/running quickly and defer full release-gate ceremony until hardening.
 
 Credentials, API keys, signing material, account logins, licensed assets, and other secrets are machine/user responsibilities. Never commit them.
 
@@ -106,4 +103,4 @@ A fresh machine is **development-ready** when all applicable non-external gates 
 
 ## 7. Fresh-agent instruction
 
-> Read `ONBOARDING.md` first. Set up every applicable prerequisite, repository-local skill, MCP/plugin, dependency, browser/device/runtime tool, and validation gate described there. Then read the repository's durable agent state and only start implementation after preflight is green or a genuine environment blocker is recorded. Do not replace pinned tooling, skip gates, or invent work to compensate for a missing machine capability.
+> Read `AGENTS.md` first (Product First, Engineering Second) and use `ONBOARDING.md` to verify prerequisites and pinned tooling. Confirm repository identity before writing, distinguish rapid product discovery from production hardening, and report any unexecuted gates honestly as UNVERIFIED rather than bypassing them.
